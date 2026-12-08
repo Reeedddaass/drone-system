@@ -24,3 +24,4 @@ venv/
 .idea/
 *.swp
 *~
+mosquitto/config/drone-mqtt.acl
