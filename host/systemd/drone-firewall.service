@@ -1,0 +1,12 @@
+[Unit]
+Description=Drone AP: ugniasienes taisykles wlan0 sasajai
+After=docker.service netfilter-persistent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/drone-firewall.sh start
+ExecStop=/usr/local/sbin/drone-firewall.sh stop
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+name: drone-system
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: drone-mosquitto
+    network_mode: host
+    restart: unless-stopped
+    command: mosquitto -c /mosquitto/config/drone-mosquitto.conf
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

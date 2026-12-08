@@ -1,0 +1,26 @@
+# Mosquitto naudotojų slaptažodžių maišos 
+mosquitto/config/drone-mqtt.passwd
+# Aplinkos kintamieji su slaptažodžiais 
+.env
+*.env
+!.env.example
+
+# --- Duomenų bazė ---
+*.db
+*.db-wal
+*.db-shm
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- PlatformIO (ESP32) ---
+.pio/
+
+# --- Redaktoriai ir sistema ---
+.vscode/
+.idea/
+*.swp
+*~

@@ -1,0 +1,16 @@
+# Mosquitto prieigos taisyklės (ACL): kas į kurias temas gali rašyti ir iš kurių skaityti.
+# Vieta Pi: ~/drone-system/mosquitto/config/drone-mqtt.acl
+# Viskas, kas čia neleista, yra draudžiama.
+
+# Serveris (FastAPI) skaito visų imtuvų įvykius ir būsenos signalus.
+# "+" – bet kuris vienas temos lygis, t. y. bet kuris receiver_id.
+user server
+topic read drones/rid/+/events
+topic read nodes/+/heartbeat
+
+# Imtuvai: kiekvienas rašo TIK į savo temas.
+# %u Mosquitto pakeičia prisijungusio naudotojo vardu, todėl naudotojo vardas = receiver_id
+# (rx1 gali rašyti į drones/rid/rx1/events, bet ne į drones/rid/rx2/events).
+# Naujam imtuvui (pvz., rx3) pakanka sukurti naudotoją – šio failo keisti nereikia.
+pattern write drones/rid/%u/events
+pattern write nodes/%u/heartbeat

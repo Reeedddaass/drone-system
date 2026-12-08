@@ -1,0 +1,25 @@
+# Pastovus Pi adresas AP tinkle: 192.168.50.1 sąsajoje wlan0.
+# Vieta Pi: /etc/systemd/system/drone-ap-ip.service
+# Kodėl atskiras servisas, o ne /etc/network/interfaces: veikia vienodai DietPi
+# ir Raspberry Pi OS, o DietPi tinklo failo neliečiame (jį gali perrašyti dietpi-config).
+
+[Unit]
+Description=Drone AP: pastovus adresas 192.168.50.1 sąsajoje wlan0
+# Paleidžiamas tik tada, kai sistemoje atsiranda wlan0, ir sustabdomas, jei ji dingsta
+BindsTo=sys-subsystem-net-devices-wlan0.device
+After=sys-subsystem-net-devices-wlan0.device
+# Adresas turi būti prieš paleidžiant AP ir DHCP
+Before=hostapd.service dnsmasq.service
+
+[Service]
+# oneshot: komandos įvykdomos vieną kartą; RemainAfterExit – servisas laikomas „aktyviu“
+Type=oneshot
+RemainAfterExit=yes
+# Įjungiame sąsają ir priskiriame adresą ("replace" nemeta klaidos, jei adresas jau yra)
+ExecStart=/usr/sbin/ip link set wlan0 up
+ExecStart=/usr/sbin/ip addr replace 192.168.50.1/24 dev wlan0
+# Sustabdžius servisą, adresas pašalinamas
+ExecStop=/usr/sbin/ip addr flush dev wlan0
+
+[Install]
+WantedBy=multi-user.target
