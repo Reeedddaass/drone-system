@@ -23,7 +23,7 @@ static const float RADIUS_M  = 50.0f;   // apskritimo spindulys, m
 static const float ALT_AGL_M = 50.0f;   // aukštis virš žemės, m
 static const float SPEED_MS  = 5.0f;    // greitis, m/s (vienas ratas ~63 s)
 
-static const uint32_t UPDATE_MS = 500;  // kas kiek ms perskaičiuojama vieta ir kviečiamas siuntimas
+static const uint32_t UPDATE_MS = 50;  // kas kiek ms perskaičiuojama vieta ir kviečiamas siuntimas
 
 // ---------------- Kintamieji ----------------
 

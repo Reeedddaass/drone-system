@@ -25,3 +25,4 @@ venv/
 *.swp
 *~
 mosquitto/config/drone-mqtt.acl
+firmware/**/secrets.h
