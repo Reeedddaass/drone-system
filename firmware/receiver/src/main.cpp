@@ -3,6 +3,7 @@
 #include <esp_wifi.h>
 #include <opendroneid.h>
 #include <PubSubClient.h>
+#include <esp_sntp.h>
 #include "secrets.h"
 
 struct RidFrame {
@@ -60,6 +61,7 @@ void setup() {
   Serial.printf("\nConnected, IP: %s, channel: %d\n", WiFi.localIP().toString().c_str(), WiFi.channel());
   esp_wifi_set_ps(WIFI_PS_NONE);
 
+  sntp_set_sync_interval(60000);
   configTime(0, 0, "192.168.50.1");
   Serial.print("Waiting for time");
   while (time(nullptr) < 1700000000) {
