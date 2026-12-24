@@ -2,6 +2,7 @@ import sqlite3
 
 from dedup import Detection
 from models import Event, Heartbeat
+from incidents import Transition
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS detections (      -- one row per drone broadcast
@@ -28,6 +29,21 @@ CREATE TABLE IF NOT EXISTS heartbeats (
     t_rx INTEGER NOT NULL,
     t_srv INTEGER NOT NULL,
     uptime_s INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS incidents (       -- current state of each incident
+    id INTEGER PRIMARY KEY,
+    drone_id TEXT NOT NULL,
+    opened_at INTEGER NOT NULL,
+    state TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS transitions (     -- full history, never changed
+    id INTEGER PRIMARY KEY,
+    incident_id INTEGER NOT NULL REFERENCES incidents(id),
+    rule TEXT NOT NULL,
+    old_state TEXT,
+    new_state TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    confidence REAL NOT NULL
 );
 """
 
@@ -61,4 +77,21 @@ class Storage:
             self.db.execute(
                 "INSERT INTO heartbeats (receiver_id, t_rx, t_srv, uptime_s) VALUES (?, ?, ?, ?)",
                 (h.receiver_id, h.t_rx, t_srv, h.uptime_s),
+            )
+
+    def next_incident_id(self) -> int:
+        return self.db.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM incidents").fetchone()[0]
+
+    def save_transition(self, t: Transition) -> None:
+        inc = t.incident
+        with self.db:
+            self.db.execute(
+                "INSERT INTO incidents (id, drone_id, opened_at, state) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(id) DO UPDATE SET state = excluded.state",
+                (inc.id, inc.drone_id, inc.opened_at, t.new),
+            )
+            self.db.execute(
+                "INSERT INTO transitions (incident_id, rule, old_state, new_state, at, confidence)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (inc.id, t.rule, t.old, t.new, t.at, t.confidence),
             )

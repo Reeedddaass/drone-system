@@ -16,6 +16,7 @@ __pycache__/
 .venv/
 venv/
 server/.venv
+server/test_*.py
 
 # --- PlatformIO (ESP32) ---
 .pio/
