@@ -17,21 +17,28 @@ struct RidFrame {
 struct IdEntry {
   uint8_t mac[6];
   char id[ODID_ID_SIZE + 1];
+  bool has_operator;
+  double operator_lat;
+  double operator_lon;
 };
 
 static void sniffer_cb(void *buf, wifi_promiscuous_pkt_type_t type);
 static int find_remote_id(const uint8_t * frame, int len);
 static void remember_id(const uint8_t *mac, const char *id);
-static const char *lookup_id(const uint8_t *mac);
+static void remember_operator(const uint8_t *mac, double lat, double lon);
+static IdEntry *find_entry(const uint8_t *mac);
 static uint64_t now_ms_utc();
 static void mqtt_connect();
-static void publish_event(const RidFrame &f, const ODID_UAS_Data &uas, const char *drone_id);
+static void publish_event(const RidFrame &f, const ODID_UAS_Data &uas, const IdEntry &entry);
+static void publish_heartbeat();
 
 static QueueHandle_t rid_queue;
 static IdEntry id_table[4];
 static int id_count = 0;
 static WiFiClient wifi_client;
 static PubSubClient mqtt(wifi_client);
+static const uint32_t HEARTBEAT_MS = 5000;
+static uint32_t last_heartbeat = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -76,6 +83,11 @@ void loop() {
   }
   mqtt.loop();
 
+  if (millis() - last_heartbeat >= HEARTBEAT_MS) {
+    last_heartbeat = millis();
+    publish_heartbeat();
+  }
+
   RidFrame f;
   if (xQueueReceive(rid_queue, &f, pdMS_TO_TICKS(100)) == pdTRUE) {
     ODID_MessagePack_encoded enc;
@@ -90,15 +102,19 @@ void loop() {
       remember_id(f.src, uas.BasicID[0].UASID);
     }
 
-    const char *drone_id = lookup_id(f.src);
-    
-    if(drone_id != NULL) {
-      publish_event(f, uas, drone_id); 
+    if (uas.SystemValid) {
+      remember_operator(f.src, uas.System.OperatorLatitude, uas.System.OperatorLongitude);
+    }
+
+    IdEntry *entry = find_entry(f.src);
+
+    if (entry != NULL && uas.LocationValid) {
+      publish_event(f, uas, *entry);
     }
 
     Serial.printf("cnt=%3u   RSSI=%d   ID=%s  lat=%.6f  lon=%.6f  time_stamp=%.1f   time=%llu\n",
        f.counter, f.rssi,
-       drone_id ? drone_id : "unknown",
+       entry ? entry->id : "unknown",
        uas.Location.Latitude, uas.Location.Longitude, uas.Location.TimeStamp,
        (unsigned long long) f.t_rx);
   }
@@ -138,7 +154,7 @@ static int find_remote_id(const uint8_t *frame, int len) {
       break;
     }
 
-    if (id == 0xDD && size >= 4 && data[0] == 0xFA && data[1] == 0x0B && data[2] == 0xBC && data[3] == 0x0D) {
+    if (id == 0xDD && size - 5 >= 0 && data[0] == 0xFA && data[1] == 0x0B && data[2] == 0xBC && data[3] == 0x0D) {
       return pos;
     }
 
@@ -164,13 +180,23 @@ static void remember_id(const uint8_t *mac, const char *id) {
 }
 
 
-static const char *lookup_id(const uint8_t *mac) {
+static IdEntry *find_entry(const uint8_t *mac) {
   for (int i = 0; i < id_count; i++) {
     if (memcmp(id_table[i].mac, mac, 6) == 0) {
-      return id_table[i].id;
+      return &id_table[i];
     }
   }
   return NULL;
+}
+
+static void remember_operator(const uint8_t *mac, double lat, double lon) {
+  IdEntry *entry = find_entry(mac);
+  if (entry == NULL) return;
+  if (lat == 0.0 && lon == 0.0) return;
+
+  entry->operator_lat = lat;
+  entry->operator_lon = lon;
+  entry->has_operator = true;
 }
 
 static uint64_t now_ms_utc() {
@@ -182,7 +208,7 @@ static uint64_t now_ms_utc() {
 static void mqtt_connect() {
   while (!mqtt.connected()) {
     Serial.print("Connecting to MQTT... ");
-    if (mqtt.connect("rx1", MQTT_USER, MQTT_PASS)) {
+    if (mqtt.connect(MQTT_USER, MQTT_USER, MQTT_PASS)) {
       Serial.println("OK");
     }
     else {
@@ -192,20 +218,40 @@ static void mqtt_connect() {
   }
 }
 
-static void publish_event(const RidFrame &f, const ODID_UAS_Data &uas, const char *drone_id) {
+static void publish_event(const RidFrame &f, const ODID_UAS_Data &uas, const IdEntry &entry) {
   char topic[48];
   snprintf(topic, sizeof(topic), "drones/rid/%s/events", MQTT_USER);
 
-  char json[320];
+  char op[64] = "";
+  if (entry.has_operator) {
+    snprintf(op, sizeof(op), ",\"operator_lat\":%.7f,\"operator_lon\":%.7f",
+             entry.operator_lat, entry.operator_lon);
+  }
+
+  char json[384];
   snprintf(json, sizeof(json),
     "{\"event_id\":\"%s-%llu\",\"receiver_id\":\"%s\",\"transport\":\"mqtt\","
     "\"drone_id\":\"%s\",\"counter\":%u,\"rssi\":%d,"
-    "\"lat\":%.7f,\"lon\":%.7f,\"alt\":%.1f,\"t_drone\":%.1f,\"t_rx\":%llu}",
+    "\"lat\":%.7f,\"lon\":%.7f,\"alt\":%.1f,\"t_drone\":%.1f,\"t_rx\":%llu%s}",
     MQTT_USER, (unsigned long long) f.t_rx, MQTT_USER,
-    drone_id, f.counter, f.rssi,
+    entry.id, f.counter, f.rssi,
     uas.Location.Latitude, uas.Location.Longitude, uas.Location.AltitudeGeo,
-    uas.Location.TimeStamp, (unsigned long long) f.t_rx);
+    uas.Location.TimeStamp, (unsigned long long) f.t_rx, op);
 
   bool ok = mqtt.publish(topic, json);
   if (!ok) Serial.println("publish failed");
+}
+
+static void publish_heartbeat() { 
+  char topic[48];
+  snprintf(topic, sizeof(topic), "nodes/%s/heartbeat", MQTT_USER);
+  
+  char json[128];
+  snprintf(json, sizeof(json),
+   "{\"receiver_id\":\"%s\",\"t_rx\":%llu,\"uptime_s\":%lu}",
+    MQTT_USER, (unsigned long long) now_ms_utc(), (unsigned long) (millis() / 1000));
+
+  if (!mqtt.publish(topic, json)) {
+    Serial.println("heartbeat publish failed");
+  }
 }
