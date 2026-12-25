@@ -3,6 +3,7 @@ import sqlite3
 from dedup import Detection
 from models import Event, Heartbeat
 from incidents import Transition
+from alerts import Alert
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS detections (      -- one row per drone broadcast
@@ -44,6 +45,14 @@ CREATE TABLE IF NOT EXISTS transitions (     -- full history, never changed
     new_state TEXT NOT NULL,
     at INTEGER NOT NULL,
     confidence REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY,
+    incident_id INTEGER REFERENCES incidents(id),   -- empty for R4
+    rule TEXT NOT NULL,
+    role TEXT NOT NULL,
+    text TEXT NOT NULL,
+    at INTEGER NOT NULL
 );
 """
 
@@ -94,4 +103,11 @@ class Storage:
                 "INSERT INTO transitions (incident_id, rule, old_state, new_state, at, confidence)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 (inc.id, t.rule, t.old, t.new, t.at, t.confidence),
+            )
+
+    def save_alert(self, a: Alert) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT INTO alerts (incident_id, rule, role, text, at) VALUES (?, ?, ?, ?, ?)",
+                (a.incident_id, a.rule, a.role, a.text, a.at),
             )

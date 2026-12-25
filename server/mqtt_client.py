@@ -9,6 +9,7 @@ from dedup import Deduplicator
 from incidents import IncidentManager, Transition
 from models import Event, Heartbeat
 from storage import Storage
+from alerts import Alert, AlertManager, ReceiverMonitor
 
 MQTT_HOST = os.environ.get("MQTT_HOST", "192.168.50.1")
 MQTT_PASS = os.environ["MQTT_PASS"]
@@ -17,6 +18,8 @@ DB_PATH = os.environ.get("DB_PATH", "drone.db")
 dedup = Deduplicator()
 storage = Storage(DB_PATH)
 incidents = IncidentManager(storage.next_incident_id())
+alert_rules = AlertManager()
+monitor = ReceiverMonitor(["rx1", "rx2"], time.time_ns() // 1_000_000)
 lock = threading.Lock()
 
 def parse_message(topic: str, payload: bytes) -> Event | Heartbeat | None:
@@ -58,22 +61,31 @@ def handle_event(event: Event, t_srv: int) -> None:
         detection.id = storage.save_detection(detection)
     storage.save_reception(detection.id, event, t_srv)
     handle_transitions(incidents.on_event(event, t_srv))
+    handle_alerts(alert_rules.check(incidents.open[event.drone_id], t_srv))
 
 
 def handle_transitions(changes: list[Transition]) -> None:
     for t in changes:
         storage.save_transition(t)
         print(f"{t.rule} incident #{t.incident.id} {t.incident.drone_id}: {t.old} -> {t.new} P={t.confidence:.2f}")
+        handle_alerts(alert_rules.on_transition(t))
+
+
+def handle_alerts(alerts: list[Alert]) -> None:
+    for a in alerts:
+        storage.save_alert(a)
+        print(f"ALERT {a.rule} -> {a.role}: {a.text}")
 
 
 def on_message(client, userdata, message):
-    t_srv = now_ms()
+    t_srv = now_ms()  # first line: as close to arrival as possible
     msg = parse_message(message.topic, message.payload)
     with lock:
         if isinstance(msg, Event):
             handle_event(msg, t_srv)
         elif isinstance(msg, Heartbeat):
             storage.save_heartbeat(msg, t_srv)
+            monitor.on_heartbeat(msg.receiver_id, t_srv)
 
 
 def run_timer() -> None:
@@ -84,6 +96,7 @@ def run_timer() -> None:
         seconds += 1
         with lock:
             handle_transitions(incidents.tick(now_ms()))
+            handle_alerts(monitor.tick(now_ms()))
             if seconds % 5 == 0:
                 for inc in incidents.open.values():
                     print(f"   #{inc.id} {inc.drone_id} {inc.state} P={inc.confidence:.2f}")
