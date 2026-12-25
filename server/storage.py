@@ -111,3 +111,9 @@ class Storage:
                 "INSERT INTO alerts (incident_id, rule, role, text, at) VALUES (?, ?, ?, ?, ?)",
                 (a.incident_id, a.rule, a.role, a.text, a.at),
             )
+
+    def last_alerts(self, limit: int = 30) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT id, incident_id, rule, role, text, at FROM alerts ORDER BY id DESC LIMIT ?", (limit,)
+        )
+        return [dict(zip(("id", "incident_id", "rule", "role", "text", "at"), r)) for r in rows]

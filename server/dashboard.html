@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+      <title>Drone incidents</title>
+    <style>
+      body { font-family: sans-serif; max-width: 1000px; margin: 20px auto; padding: 0 16px; color: #222; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
+      th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; }
+      th { background: #f3f3f3; }
+      .new { color: #8a6100; } .confirmed { color: #b00020; } .active { color: #0050b3; } .lost { color: #666; }
+      .offline { color: #b00020; } .online { color: #1b7a35; }
+      .state { font-weight: bold; }
+    </style>
+  </head>
+  <body>
+    <h1>Drone incidents</h1>
+    <p>Server: <span id="link" class="state">connecting</span></p>
+
+    <h2>Open incidents</h2>
+    <table>
+      <thead><tr><th>#</th><th>Drone</th><th>State</th><th>P</th><th>Position</th><th>Last heard</th><th></th></tr></thead>
+      <tbody id="incidents"></tbody>
+    </table>
+
+    <h2>Receivers</h2>
+    <table>
+      <thead><tr><th>Receiver</th><th>State</th><th>Last heartbeat</th></tr></thead>
+      <tbody id="receivers"></tbody>
+    </table>
+
+    <h2>Alerts</h2>
+    <p>Show alerts for:
+      <select id="role">
+        <option value="">everyone</option>
+        <option>security</option><option>tower</option><option>police</option><option>admin</option>
+      </select>
+    </p>
+    <table>
+      <thead><tr><th>Time</th><th>Rule</th><th>Role</th><th>Incident</th><th>Message</th></tr></thead>
+      <tbody id="alerts"></tbody>
+    </table>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let data = { incidents: [], receivers: [], alerts: [] };
+
+      // textContent, not innerHTML: the drone ID comes from the air and cannot be trusted
+      function row(cells) {
+        const tr = document.createElement("tr");
+        for (const c of cells) {
+          const td = document.createElement("td");
+          if (c instanceof Node) td.append(c); else td.textContent = c;
+          tr.append(td);
+        }
+        return tr;
+      }
+
+      function label(text) {
+        const s = document.createElement("span");
+        s.textContent = text;
+        s.className = "state " + text;
+        return s;
+      }
+
+      function button(incident) {
+        const action = { confirmed: "accept", active: "close" }[incident.state];
+        if (!action) return "";
+        const b = document.createElement("button");
+        b.textContent = action === "accept" ? "Accept" : "Close";
+        b.onclick = () => fetch(`/incidents/${incident.id}/${action}`, { method: "POST" });
+        return b;
+      }
+
+      function draw() {
+        $("incidents").replaceChildren(...data.incidents.map((i) => row([
+          i.id, i.drone_id, label(i.state), i.confidence.toFixed(2),
+          `${i.lat.toFixed(5)}, ${i.lon.toFixed(5)}, ${i.alt} m`, `${i.silent_s} s ago`, button(i)])));
+
+        $("receivers").replaceChildren(...data.receivers.map((r) => row([
+          r.id, label(r.online ? "online" : "offline"), `${r.silent_s} s ago`])));
+
+        const role = $("role").value;
+        $("alerts").replaceChildren(...data.alerts.filter((a) => !role || a.role === role).map((a) => row([
+          new Date(a.at).toLocaleTimeString("lt-LT"), a.rule, a.role, a.incident_id ?? "", a.text])));
+      }
+
+      const source = new EventSource("/stream");   // reconnects by itself
+      source.onmessage = (e) => { data = JSON.parse(e.data); $("link").textContent = "connected"; draw(); };
+      source.onerror = () => { $("link").textContent = "no connection"; };
+      $("role").onchange = draw;
+    </script>
+  </body>
+</html>
