@@ -14,6 +14,7 @@ from alerts import Alert, AlertManager, ReceiverMonitor
 MQTT_HOST = os.environ.get("MQTT_HOST", "192.168.50.1")
 MQTT_PASS = os.environ["MQTT_PASS"]
 DB_PATH = os.environ.get("DB_PATH", "drone.db")
+STALE_MS = 5000
 
 dedup = Deduplicator()
 storage = Storage(DB_PATH)
@@ -60,6 +61,8 @@ def handle_event(event: Event, t_srv: int) -> None:
     if is_new:
         detection.id = storage.save_detection(detection)
     storage.save_reception(detection.id, event, t_srv)
+    if t_srv - event.t_rx > STALE_MS:
+        return
     handle_transitions(incidents.on_event(event, t_srv))
     handle_alerts(alert_rules.check(incidents.open[event.drone_id], t_srv))
 

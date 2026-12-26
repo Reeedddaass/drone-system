@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from models import Event
 
 WINDOW_MS = 5000
+KEEP_MS = 300_000
 
 
 @dataclass
@@ -24,7 +25,7 @@ class Deduplicator:
         key = (event.drone_id, event.t_drone)
 
         detection = self.recent.get(key)
-        is_new = detection is None;
+        is_new = detection is None or abs(event.t_rx - detection.event.t_rx) > self.window_ms
 
         if is_new:
             detection = Detection(event, t_srv)
@@ -35,5 +36,5 @@ class Deduplicator:
 
     def _forget_old(self, t_srv: int) -> None:
         self.recent = {
-            key: d for key, d in self.recent.items() if t_srv - d.t_srv <= self.window_ms
+            key: d for key, d in self.recent.items() if t_srv - d.t_srv <= KEEP_MS
         }
