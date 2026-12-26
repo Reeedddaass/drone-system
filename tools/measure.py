@@ -15,6 +15,14 @@ def stats(values):
     return f"min={v[0]} median={v[n // 2]} p95={v[int(n * 0.95)]} p99={v[int(n * 0.99)]} max={v[-1]} ms"
 
 
+def broadcasts_between(a, b):
+    """The counter grows by 1 with every broadcast and returns to 0 after 255.
+    In a gap longer than ~128 s it makes full circles: time (2 broadcasts/s) tells how many."""
+    step = (b[0] - a[0]) % 256
+    circles = max(0, round(((b[2] - a[2]) / 500 - step) / 256))
+    return step + 256 * circles
+
+
 first, last = db.execute("SELECT MIN(t_srv), MAX(t_srv) FROM receptions WHERE t_srv BETWEEN ? AND ?", span).fetchone()
 print(f"Duration: {(last - first) / 60000:.1f} min\n")
 
@@ -24,8 +32,7 @@ for r in ("rx1", "rx2"):
         " WHERE receiver_id = ? AND t_srv BETWEEN ? AND ? ORDER BY t_rx", (r, *span)).fetchall()
     n = len(rows)
     delays = [x[1] for x in rows]
-    # the counter grows by 1 with every broadcast and returns to 0 after 255
-    sent = 1 + sum((b[0] - a[0]) % 256 for a, b in zip(rows, rows[1:]))
+    sent = 1 + sum(broadcasts_between(a, b) for a, b in zip(rows, rows[1:]))
     longest = max(b[2] - a[2] for a, b in zip(rows, rows[1:])) / 1000
     print(f"{r}: received={n} sent={sent} lost={sent - n} ({100 * (sent - n) / sent:.2f} %) longest gap={longest:.1f} s")
     print(f"     delay {stats(delays)}; under 1 s: {100 * sum(d < 1000 for d in delays) / n:.2f} %")
