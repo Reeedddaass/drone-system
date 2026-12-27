@@ -14,22 +14,22 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    server:
-      build: ./server
-      container_name: drone-server
-      network_mode: host
-      restart: unless-stopped
-      depends_on:
-        - mosquitto
-      environment:
-        MQTT_HOST: 127.0.0.1
-        MQTT_PASS: ${MQTT_PASS:?create .env with MQTT_PASS}
-        DB_PATH: /data/drone.db
-      volumes:
-        - ./data:/data
-      mem_limit: 128m
-      logging:
-        driver: json-file
-        options:
-          max-size: "10m"
-          max-file: "3"
+  server:
+    build: ./server
+    container_name: drone-server
+    network_mode: host
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      MQTT_HOST: 127.0.0.1
+      MQTT_PASS: ${MQTT_PASS:?create .env with MQTT_PASS}
+      DB_PATH: /data/drone.db
+    volumes:
+      - ./data:/data
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
